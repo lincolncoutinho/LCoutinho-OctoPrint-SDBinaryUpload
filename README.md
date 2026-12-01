@@ -28,12 +28,27 @@ of replacing that button.
 
 ## Requirements
 
-- **Marlin** (`Configuration_adv.h`): `BINARY_FILE_TRANSFER`, and
-  `LONG_FILENAME_WRITE_SUPPORT` for names longer than 8.3. To create folders:
-  `M470`, which stock Marlin doesn't have (it comes from a custom firmware
-  option, `MEDIA_FOLDER_COMMANDS`). Without it, send to an existing folder and
-  turn off "Create the SD folder" in the settings. Bigger `MAX_CMD_SIZE`
-  (e.g., 512) means bigger packets and faster transfers.
+- **OctoPrint 2.0** or newer, connected through its serial connector. Tested on
+  OctoPrint 2.0.2 (OctoPi, Python 3.11) with an MKS Robin Nano V2.
+- **Marlin** (`Configuration_adv.h`):
+
+  | Option | | |
+  | :-- | :-- | :-- |
+  | `BINARY_FILE_TRANSFER` | Required | The binary protocol (`M28 B1`) |
+  | `LONG_FILENAME_WRITE_SUPPORT` | Recommended | Names longer than 8.3 (up to 26 characters) |
+  | `MAX_CMD_SIZE` | Optional | The packet size. The default 96 gives about 9 KB/s; 512 about 15 KB/s |
+
+  Two features come from a modified Marlin (the author's), not from stock
+  Marlin:
+
+  - **`M470` (create a folder)**, option `MEDIA_FOLDER_COMMANDS`. Without it,
+    send to a folder that already exists and turn off "Create the SD folder"
+    in the settings.
+  - **Binary mode timeout**: the printer leaves binary mode by itself 15 s after
+    the last valid packet. Stock Marlin stays in binary mode after an
+    interrupted transfer (cable pulled, OctoPrint restarted) until it is reset;
+    the plugin still cleans up after its own failures and cancels, but in that
+    case OctoPrint can't reconnect until the printer is reset.
 - **Python package** `marlin-binary-protocol` (module `binproto2`) in
   OctoPrint's environment. On Python 3.11 its `heatshrink` dependency doesn't
   build, so install it without dependencies:
