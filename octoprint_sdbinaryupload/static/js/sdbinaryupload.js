@@ -1,6 +1,7 @@
 /*
- * OctoPrint-SDBinaryUpload: tab to send a file from OctoPrint's storage to the printer's
- * SD card with Marlin's binary file transfer.
+ * OctoPrint-SDBinaryUpload: top bar icon and dialog to send a file from
+ * OctoPrint's storage to the printer's SD card with Marlin's binary file
+ * transfer. The icon shows the progress while a transfer runs.
  */
 $(function () {
   function SdBinaryUploadViewModel(parameters) {
@@ -17,6 +18,16 @@ $(function () {
     self.percent = ko.observable(0);
     self.maxName = ko.observable(0);
     self.cancelling = ko.observable(false);
+
+    // Top bar: "42%" next to the icon while a transfer runs
+    self.navText = ko.pureComputed(function () {
+      return self.cancelling() ? '...' : Math.round(self.percent()) + '%';
+    });
+
+    self.open = function () {
+      self.refresh();
+      $('#sdbinaryupload_dialog').modal('show');
+    };
 
     self.cancel = function () {
       self.cancelling(true);
@@ -91,10 +102,6 @@ $(function () {
       }
     };
 
-    self.onTabChange = function (current) {
-      if (current === '#tab_plugin_sdbinaryupload') self.refresh();
-    };
-
     self.onStartupComplete = function () {
       self.refresh();
     };
@@ -103,6 +110,6 @@ $(function () {
   OCTOPRINT_VIEWMODELS.push({
     construct: SdBinaryUploadViewModel,
     dependencies: [],
-    elements: ['#tab_plugin_sdbinaryupload']
+    elements: ['#navbar_plugin_sdbinaryupload', '#sdbinaryupload_dialog']
   });
 });

@@ -126,7 +126,8 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
 
   def get_template_configs(self):
     return [
-      dict(type='tab', name='SD Binary Upload', custom_bindings=True),
+      dict(type='navbar', custom_bindings=True),        # Icon (and progress) in the top bar
+      dict(type='generic', custom_bindings=True),       # The dialog it opens
       dict(type='settings', custom_bindings=False),
     ]
 

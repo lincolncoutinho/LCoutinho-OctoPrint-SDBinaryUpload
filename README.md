@@ -8,13 +8,14 @@ Written for an Anycubic i3 Mega S with an MKS Robin Nano V2 board, Marlin
 
 ## How it works
 
-The plugin adds an **SD Binary Upload** tab. Pick a file already uploaded to OctoPrint, the
-SD folder and the name, then **Send to SD**. The plugin:
+The plugin adds an SD card icon to the top bar. It opens a dialog: pick a file
+already uploaded to OctoPrint, the SD folder and the name, then **Send to SD**.
+While a transfer runs, the icon shows its progress (e.g., 42%). The plugin:
 
 1. Disconnects OctoPrint from the printer (only one program can use the port).
 2. Opens the serial port, stops temperature reports (`M155 S0`) and creates
    the folder level by level with `M470`.
-3. Sends the file in binary mode (`M28 B1`), with progress in the tab.
+3. Sends the file in binary mode (`M28 B1`), with progress in the dialog.
 4. Reconnects OctoPrint with the same port and baud rate.
 
 Not allowed while printing. A running transfer can be cancelled: the partial
@@ -22,7 +23,7 @@ file is removed. Measured on an MKS Robin Nano V2 at 250000 baud, with
 `MAX_CMD_SIZE 512` and heatshrink compression: about 15 KB/s of G-code.
 
 OctoPrint 2.0's own "Upload to SD" no longer goes through the
-`octoprint.printer.sdcardupload` hook, so the plugin has its own tab instead
+`octoprint.printer.sdcardupload` hook, so the plugin has its own dialog instead
 of replacing that button.
 
 ## Requirements
@@ -69,7 +70,7 @@ before installing this one: `/opt/octopi/oprint/bin/pip uninstall -y OctoPrint-B
 
 | Setting | Default | |
 | :-- | :-- | :-- |
-| Default SD folder | `/` | Suggested in the tab |
+| Default SD folder | `/` | Suggested in the dialog |
 | Create the SD folder with M470 | on | Needs `MEDIA_FOLDER_COMMANDS` |
 | Compress the transfer | on | heatshrink, when the firmware reports it |
 | Plain ASCII names | on | `ç` → `c`, `ã` → `a`, other symbols → `_`. Marlin writes non-ASCII names byte by byte, and OctoPrint can't select or delete them |

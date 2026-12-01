@@ -1,0 +1,47 @@
+<div id="sdbinaryupload_dialog" class="modal hide fade-in">
+  <div class="modal-header">
+    <a href="#" class="close" data-dismiss="modal" aria-hidden="true">&times;</a>
+    <h3><i class="fas fa-sd-card"></i> {{ _('SD Binary Upload') }}</h3>
+  </div>
+  <div class="modal-body">
+    <div class="alert alert-error" data-bind="visible: !binproto2()">
+      Python package <code>marlin-binary-protocol</code> (binproto2) is not installed.
+    </div>
+
+    <form onsubmit="return false;">
+      <label>{{ _('File in OctoPrint') }}</label>
+      <div class="input-append" style="display: flex;">
+        <select style="flex: 1;" data-bind="options: files, optionsText: 'label', optionsValue: 'path', value: selected, optionsCaption: '{{ _('Choose a file...') }}', enable: !busy()"></select>
+        <button class="btn" data-bind="click: refresh, enable: !busy()" title="{{ _('Reload the list') }}"><i class="fas fa-rotate"></i></button>
+      </div>
+
+      <label>{{ _('SD folder') }} <span class="muted">({{ _('created if missing, / is the root') }})</span></label>
+      <input type="text" class="input-block-level" data-bind="value: folder, enable: !busy()" placeholder="/">
+
+      <label>{{ _('Name on the SD card') }}
+        <span data-bind="visible: maxName() > 0, css: { 'text-error': nameTooLong(), muted: !nameTooLong() }, text: '(' + name().length + ' / ' + maxName() + ')'"></span>
+      </label>
+      <input type="text" class="input-block-level" data-bind="textInput: name, enable: !busy()" placeholder="{{ _('Same as the file') }}">
+    </form>
+
+    <div data-bind="visible: status()">
+      <div class="progress" data-bind="css: { 'progress-striped active': busy(), 'progress-success': state() === 'done', 'progress-danger': state() === 'failed' }">
+        <div class="bar" data-bind="style: { width: percent() + '%' }"></div>
+      </div>
+      <p data-bind="text: status"></p>
+    </div>
+
+    <p class="muted"><small>
+      {{ _('OctoPrint is disconnected from the printer during the transfer and reconnected at the end. Not allowed while printing.') }}
+    </small></p>
+  </div>
+  <div class="modal-footer">
+    <button class="btn" data-dismiss="modal">{{ _('Close') }}</button>
+    <button class="btn btn-danger" data-bind="visible: busy, click: cancel, enable: !cancelling()">
+      <i class="fas fa-stop"></i> {{ _('Cancel') }}
+    </button>
+    <button class="btn btn-primary" data-bind="click: send, enable: canSend">
+      <i class="fas fa-upload"></i> {{ _('Send to SD') }}
+    </button>
+  </div>
+</div>
