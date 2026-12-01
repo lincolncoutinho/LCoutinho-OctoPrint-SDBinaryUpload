@@ -75,8 +75,11 @@ sudo service octoprint restart
 
 To try the work in progress, use `archive/develop.zip` instead.
 
-Updates: OctoPrint's Software Update checks this repository's GitHub releases
-and offers new versions with one click.
+Updates: OctoPrint's Software Update offers the new GitHub releases with a
+one-click update. The plugin's settings choose the **update channel**:
+**Stable** (the releases of `main`, e.g., `0.4.0`) or **Development** (also
+the pre-releases built from `develop`, e.g., `0.4.0rc1`). After changing it,
+use "Check for updates" in Settings > Software Update.
 
 Up to 0.2.2 the plugin was called **BFT** (package `OctoPrint-BFT`). Remove it
 before installing this one: `/opt/octopi/oprint/bin/pip uninstall -y OctoPrint-BFT`.
@@ -85,6 +88,7 @@ before installing this one: `/opt/octopi/oprint/bin/pip uninstall -y OctoPrint-B
 
 | Setting | Default | |
 | :-- | :-- | :-- |
+| Update channel | Stable | Development also gets the pre-releases built from `develop` |
 | Default SD folder | `/` | Suggested in the dialog |
 | Create the SD folder with M470 | on | Needs `MEDIA_FOLDER_COMMANDS` |
 | Compress the transfer | on | heatshrink, when the firmware reports it |

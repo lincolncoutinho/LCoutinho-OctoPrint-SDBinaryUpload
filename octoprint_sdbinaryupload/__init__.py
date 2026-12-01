@@ -110,6 +110,7 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
 
   def get_settings_defaults(self):
     return dict(
+      update_channel='stable',   # Software Update: 'stable' (main releases) or 'develop' (pre-releases too)
       default_folder='/',        # SD folder suggested in the tab
       block_size=512,            # Max binary packet payload. The printer may ask for less (MAX_CMD_SIZE)
       timeout=1000,              # Protocol response timeout (ms)
@@ -442,8 +443,15 @@ GITHUB_REPO = 'LCoutinho-OctoPrint-SDBinaryUpload'
 
 
 def _get_update_information(*args, **kwargs):
-  """Software Update: new versions are the GitHub releases (tags like 0.3.0)."""
-  version = __plugin_implementation__._plugin_version
+  """Software Update: new versions are the GitHub releases (tag = version).
+
+  Two channels, chosen in the plugin's settings:
+    stable   releases of main (e.g., 0.3.0)
+    develop  also the pre-releases built from develop (e.g., 0.4.0rc1)
+  """
+  plugin = __plugin_implementation__
+  version = plugin._plugin_version
+  develop = plugin._settings.get(['update_channel']) == 'develop'
   return dict(sdbinaryupload=dict(
     displayName='SD Binary Upload',
     displayVersion=version,
@@ -451,6 +459,10 @@ def _get_update_information(*args, **kwargs):
     user=GITHUB_USER,
     repo=GITHUB_REPO,
     current=version,
+    prerelease=develop,
+    prerelease_channel='develop' if develop else None,
+    stable_branch=dict(branch='main', name='Stable', commitish=['main']),
+    prerelease_branches=[dict(branch='develop', name='Development', commitish=['develop', 'main'])],
     pip=f'https://github.com/{GITHUB_USER}/{GITHUB_REPO}/archive/{{target_version}}.zip',
   ))
 
