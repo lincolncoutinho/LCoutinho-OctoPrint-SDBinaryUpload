@@ -1,0 +1,66 @@
+<h3>SD Binary Upload</h3>
+<form class="form-horizontal" onsubmit="return false;">
+  <div class="control-group">
+    <label class="control-label">{{ _('Default SD folder') }}</label>
+    <div class="controls">
+      <input type="text" class="input-large" data-bind="value: settings.plugins.sdbinaryupload.default_folder">
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="controls">
+      <label class="checkbox">
+        <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.create_folders">
+        {{ _('Create the SD folder with M470 (firmware with MEDIA_FOLDER_COMMANDS)') }}
+      </label>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="controls">
+      <label class="checkbox">
+        <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.compression">
+        {{ _('Compress the transfer (heatshrink, when the firmware supports it)') }}
+      </label>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="controls">
+      <label class="checkbox">
+        <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.ascii_names">
+        {{ _('Plain ASCII names on the SD card (ç → c, ã → a; other symbols → _)') }}
+      </label>
+      <span class="help-block">{{ _('Marlin stores accents wrongly and OctoPrint cannot select or delete such files.') }}</span>
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Max file name length') }}</label>
+    <div class="controls">
+      <input type="number" class="input-mini" min="0" data-bind="value: settings.plugins.sdbinaryupload.max_name_length">
+      <span class="help-inline">{{ _('Marlin: 26 (13 per VFAT entry). 0: no check') }}</span>
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Block size (bytes)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-small" min="64" max="1024" data-bind="value: settings.plugins.sdbinaryupload.block_size">
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Response timeout (ms)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-small" min="100" data-bind="value: settings.plugins.sdbinaryupload.timeout">
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Port when the connection is AUTO') }}</label>
+    <div class="controls">
+      <input type="text" class="input-large" data-bind="value: settings.plugins.sdbinaryupload.fallback_port">
+      <input type="number" class="input-small" data-bind="value: settings.plugins.sdbinaryupload.fallback_baudrate">
+    </div>
+  </div>
+  <div class="control-group">
+    <label class="control-label">{{ _('Wait before reconnecting (s)') }}</label>
+    <div class="controls">
+      <input type="number" class="input-mini" min="0" data-bind="value: settings.plugins.sdbinaryupload.reconnect_delay">
+    </div>
+  </div>
+</form>
