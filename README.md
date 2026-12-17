@@ -12,14 +12,19 @@ The plugin adds an SD card icon to the top bar. It opens a dialog: pick a file
 already uploaded to OctoPrint, the SD folder and the name, then **Send to SD**.
 While a transfer runs, the icon shows its progress (e.g., 42%). The plugin:
 
-1. Disconnects OctoPrint from the printer (only one program can use the port).
-2. Opens the serial port, stops temperature reports (`M155 S0`) and creates
+1. Asks the printer with `M27` whether it is printing from the SD card, and
+   refuses the transfer if it is (or is paused), or if there is no answer.
+   OctoPrint may not know about a print started from the printer's screen,
+   and Marlin aborts the SD print when a file is opened for writing.
+2. Disconnects OctoPrint from the printer (only one program can use the port).
+3. Opens the serial port, stops temperature reports (`M155 S0`) and creates
    the folder level by level with `M470`.
-3. Sends the file in binary mode (`M28 B1`), with progress in the dialog.
-4. Reconnects OctoPrint with the same port and baud rate.
+4. Sends the file in binary mode (`M28 B1`), with progress in the dialog.
+5. Reconnects OctoPrint with the same port and baud rate.
 
-Not allowed while printing. A running transfer can be cancelled: the partial
-file is removed. Measured on an MKS Robin Nano V2 at 250000 baud, with
+Not allowed while printing. OctoPrint must be connected to the printer (for
+the `M27` check). A running transfer can be cancelled: the partial file is
+removed. Measured on an MKS Robin Nano V2 at 250000 baud, with
 `MAX_CMD_SIZE 512` and heatshrink compression: about 15 KB/s of G-code.
 
 ### Auto send from the slicer
@@ -40,9 +45,9 @@ page, with "Automatic transfer of …", the progress and the Cancel button.
 
 The folder name is matched without regard to case. Only new uploads are sent;
 files already in the folder are not. An auto send is refused, with a
-notification, while printing, during another transfer, or when the file was
-uploaded with "Upload and Print". The file stays in OctoPrint, so it can be
-sent later from the dialog.
+notification, while printing (from OctoPrint or from the SD card), during
+another transfer, or when the file was uploaded with "Upload and Print". The
+file stays in OctoPrint, so it can be sent later from the dialog.
 
 OctoPrint 2.0's own "Upload to SD" no longer goes through the
 `octoprint.printer.sdcardupload` hook, so the plugin has its own dialog instead

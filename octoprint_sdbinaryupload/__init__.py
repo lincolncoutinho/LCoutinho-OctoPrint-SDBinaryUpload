@@ -51,6 +51,11 @@ except ImportError:
 # packet (AI3MS firmware: "Binary mode timeout"). Stock Marlin never does.
 BINARY_MODE_TIMEOUT = 15
 
+# M27 answers (Marlin CardReader::report_status) and how long to wait for one
+SD_PRINTING = 'SD printing byte'
+SD_NOT_PRINTING = 'Not SD printing'
+SD_STATUS_TIMEOUT = 5
+
 # Marlin's binary_stream.h keeps the opened path in a 64-byte buffer (AI3MS firmware)
 MAX_SD_PATH_BYTES = 63
 
@@ -127,6 +132,7 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
     self._busy = False
     self._lock = threading.Lock()
     self._cancel = threading.Event()   # Set by the Cancel button
+    self._sd_status = None             # Waiting for the M27 answer (see _check_sd_idle)
 
   ## SettingsPlugin
 
@@ -262,6 +268,10 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
     if len(target.encode('utf-8')) > MAX_SD_PATH_BYTES:
       raise StartError(f'The SD path is too long ({len(target.encode("utf-8"))} bytes, max {MAX_SD_PATH_BYTES}): {target}', 400)
 
+    if self._busy:                                      # Before M27: OctoPrint is disconnected during a transfer
+      raise StartError('A transfer is already running', 409)
+    self._check_sd_idle()
+
     with self._lock:
       if self._busy:
         raise StartError('A transfer is already running', 409)
@@ -272,6 +282,32 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
       on_start(target)
     threading.Thread(target=self._transfer, args=(local, folder, name), daemon=True).start()
     return target
+
+  def _check_sd_idle(self):
+    """Ask the firmware itself (M27) whether it is printing from the SD card.
+    OctoPrint may not know about a print started from the printer's screen, and
+    Marlin aborts the SD print when a file is opened for writing (openFileWrite).
+    Raises StartError when printing, paused, or the answer can't be had."""
+    if not self._printer.is_operational():
+      raise StartError('OctoPrint is not connected to the printer, so it cannot check that the printer is not printing from the SD card', 409)
+    waiter = dict(event=threading.Event(), line='')
+    self._sd_status = waiter
+    try:
+      self._printer.commands('M27')
+      if not waiter['event'].wait(SD_STATUS_TIMEOUT):
+        raise StartError(f'The printer did not answer M27 (SD print status) in {SD_STATUS_TIMEOUT}s', 409)
+    finally:
+      self._sd_status = None
+    if SD_PRINTING in waiter['line']:                   # Marlin: printing or paused
+      raise StartError('The printer is printing from the SD card', 409)
+
+  def on_gcode_received(self, comm, line, *args, **kwargs):
+    """octoprint.comm.protocol.gcode.received: catches the answer to _check_sd_idle's M27."""
+    waiter = self._sd_status
+    if waiter is not None and (SD_PRINTING in line or SD_NOT_PRINTING in line):
+      waiter['line'] = line
+      waiter['event'].set()
+    return line
 
   def _local_files(self):
     """All files in OctoPrint's local storage, as a flat sorted list of paths."""
@@ -530,4 +566,5 @@ def _get_update_information(*args, **kwargs):
 
 __plugin_hooks__ = {
   'octoprint.plugin.softwareupdate.check_config': _get_update_information,
+  'octoprint.comm.protocol.gcode.received': __plugin_implementation__.on_gcode_received,
 }
