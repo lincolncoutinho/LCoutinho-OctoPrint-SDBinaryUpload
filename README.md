@@ -49,23 +49,6 @@ notification, while printing (from OctoPrint or from the SD card), during
 another transfer, or when the file was uploaded with "Upload and Print". The
 file stays in OctoPrint, so it can be sent later from the dialog.
 
-### SD print already running when OctoPrint connects
-
-OctoPrint notices a print started from the printer's screen only while it is
-connected when the print starts. If OctoPrint connects during that print (for
-example after restarting the OctoPi), it stays "Operational".
-
-With **On connect, show an SD print that is already running** (on by
-default), the plugin asks the printer with `M27` and `M27 C` a few seconds
-after OctoPrint connects. If a print from the SD card is running, it hands
-the answer to OctoPrint as the `File opened: <file> Size: <size>` line the
-printer sends when a print starts. OctoPrint's own `M27` polling then finds
-the print running and shows "Printing from SD", with the progress and Cancel.
-Nothing sent to the printer changes the print.
-
-Don't select the file in OctoPrint's SD list to get the same result: that
-sends `M23`, and Marlin aborts the running print when it opens another file.
-
 OctoPrint 2.0's own "Upload to SD" no longer goes through the
 `octoprint.printer.sdcardupload` hook, so the plugin has its own dialog instead
 of replacing that button.
@@ -125,6 +108,10 @@ one-click update. The plugin's settings choose the **update channel**:
 the pre-releases built from `develop`, e.g., `0.4.0rc1`). After changing it,
 use "Check for updates" in Settings > Software Update.
 
+0.4.2 also made OctoPrint see an SD print already running when it connected.
+From 0.5.0 that is a plugin of its own,
+[SD Print Detect](https://github.com/lincolncoutinho/LCoutinho-OctoPrint-SDPrintDetect).
+
 Up to 0.2.2 the plugin was called **BFT** (package `OctoPrint-BFT`). Remove it
 before installing this one: `/opt/octopi/oprint/bin/pip uninstall -y OctoPrint-BFT`.
 
@@ -135,7 +122,6 @@ before installing this one: `/opt/octopi/oprint/bin/pip uninstall -y OctoPrint-B
 | Update channel | Stable | Development also gets the pre-releases built from `develop` |
 | Default SD folder | `/` | Suggested in the dialog |
 | Auto send uploads into this folder | off, `SD` | See [Auto send from the slicer](#auto-send-from-the-slicer) |
-| Show an SD print already running | on | See [SD print already running when OctoPrint connects](#sd-print-already-running-when-octoprint-connects) |
 | Create the SD folder with M470 | on | Needs `MEDIA_FOLDER_COMMANDS` |
 | Compress the transfer | on | heatshrink, when the firmware reports it |
 | Plain ASCII names | on | `ç` → `c`, `ã` → `a`, other symbols → `_`. Marlin writes non-ASCII names byte by byte, and OctoPrint can't select or delete them |

@@ -26,7 +26,6 @@ so this plugin has its own tab instead of replacing that button.
 import math
 import os
 import posixpath
-import re
 import threading
 import time
 
@@ -56,8 +55,6 @@ BINARY_MODE_TIMEOUT = 15
 SD_PRINTING = 'SD printing byte'
 SD_NOT_PRINTING = 'Not SD printing'
 SD_STATUS_TIMEOUT = 5
-SD_CURRENT_FILE = 'Current file:'   # M27 C answer: "Current file: DOSNAME Long name" or "(no file)"
-SD_DETECT_DELAY = 5                 # Seconds after OctoPrint connects before looking for a running SD print
 
 # Marlin's binary_stream.h keeps the opened path in a 64-byte buffer (AI3MS firmware)
 MAX_SD_PATH_BYTES = 63
@@ -135,8 +132,7 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
     self._busy = False
     self._lock = threading.Lock()
     self._cancel = threading.Event()   # Set by the Cancel button
-    self._sd_status = None             # Waiting for the M27 answers (see _query_sd)
-    self._query_lock = threading.Lock()
+    self._sd_status = None             # Waiting for the M27 answer (see _check_sd_idle)
 
   ## SettingsPlugin
 
@@ -155,7 +151,6 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
       create_folders=True,       # Create the destination with M470 (MEDIA_FOLDER_COMMANDS)
       auto_send=False,           # Send uploads into auto_folder to the SD card (see on_event)
       auto_folder='SD',          # OctoPrint folder for auto send; its subfolders map to SD folders
-      detect_sd_print=True,      # On connect, make OctoPrint see an SD print already running (see _detect_sd_print)
     )
 
   ## TemplatePlugin
@@ -213,15 +208,11 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
   ## EventHandlerPlugin
 
   def on_event(self, event, payload):
-    if event == Events.CONNECTED and self._settings.get_boolean(['detect_sd_print']):
-      threading.Thread(target=self._detect_sd_print, daemon=True).start()
-    elif event == Events.UPLOAD and self._settings.get_boolean(['auto_send']):
-      self._auto_send(payload)
-
-  def _auto_send(self, payload):
     """Auto send: a file uploaded into the auto-send folder (e.g. 'SD/parts/a.gcode'
     from the slicer's upload dialog) goes to the same path on the SD card
     without that folder ('/parts/a.gcode'). Other uploads are left alone."""
+    if event != Events.UPLOAD or not self._settings.get_boolean(['auto_send']):
+      return
     payload = payload or {}
     rel = auto_send_path(payload.get('path') or '', self._settings.get(['auto_folder']))
     if payload.get('target', 'local') != 'local' or rel is None:
@@ -299,62 +290,22 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
     Raises StartError when printing, paused, or the answer can't be had."""
     if not self._printer.is_operational():
       raise StartError('OctoPrint is not connected to the printer, so it cannot check that the printer is not printing from the SD card', 409)
-    if SD_PRINTING in self._query_sd()['status']:       # Marlin: printing or paused
+    waiter = dict(event=threading.Event(), line='')
+    self._sd_status = waiter
+    try:
+      self._printer.commands('M27')
+      if not waiter['event'].wait(SD_STATUS_TIMEOUT):
+        raise StartError(f'The printer did not answer M27 (SD print status) in {SD_STATUS_TIMEOUT}s', 409)
+    finally:
+      self._sd_status = None
+    if SD_PRINTING in waiter['line']:                   # Marlin: printing or paused
       raise StartError('The printer is printing from the SD card', 409)
 
-  def _query_sd(self, detect=False):
-    """Send M27 through OctoPrint's connection and wait for the answer, read by
-    on_gcode_received. With detect, also M27 C, whose answer is rewritten for
-    OctoPrint when printing (see on_gcode_received). Returns the waiter dict;
-    raises StartError when the printer doesn't answer."""
-    with self._query_lock:
-      waiter = dict(event=threading.Event(), status='', file=None if detect else '', opened='')
-      self._sd_status = waiter
-      try:
-        self._printer.commands(['M27', 'M27 C'] if detect else ['M27'])
-        if not waiter['event'].wait(SD_STATUS_TIMEOUT):
-          raise StartError(f'The printer did not answer M27 (SD print status) in {SD_STATUS_TIMEOUT}s', 409)
-      finally:
-        self._sd_status = None
-    return waiter
-
-  def _detect_sd_print(self):
-    """After OctoPrint connects: a print from the SD card that was already running
-    (started from the printer's screen, OctoPrint restarted mid-print) leaves
-    OctoPrint "Operational", because it only detects external SD prints of a
-    file it saw opened. on_gcode_received turns the M27 C answer into that
-    "File opened" line; OctoPrint's own M27 polling then finds the print running
-    and switches to "Printing from SD" without sending anything to the printer."""
-    time.sleep(SD_DETECT_DELAY)                         # Let OctoPrint's handshake (M115, M20) go first
-    if (self._busy or not self._printer.is_operational()
-        or self._printer.is_printing() or self._printer.is_paused()):
-      return
-    try:
-      waiter = self._query_sd(detect=True)
-    except StartError as e:
-      self._logger.info(f'SD Binary Upload: SD print detection: {e}')
-      return
-    if waiter['opened']:
-      self._logger.info(f'SD Binary Upload: running SD print detected, told OctoPrint "{waiter["opened"]}"')
-
   def on_gcode_received(self, comm, line, *args, **kwargs):
-    """octoprint.comm.protocol.gcode.received: catches the answers to _query_sd's
-    M27 and M27 C. While an SD print runs, the M27 C answer "Current file: DOSNAME
-    Long name" becomes "File opened: DOSNAME Size: <total>", which OctoPrint
-    handles like the printer opening that file (no command is sent)."""
+    """octoprint.comm.protocol.gcode.received: catches the answer to _check_sd_idle's M27."""
     waiter = self._sd_status
-    if waiter is None:
-      return line
-    if not waiter['status'] and (SD_PRINTING in line or SD_NOT_PRINTING in line):
-      waiter['status'] = line.strip()
-    elif waiter['file'] is None and line.startswith(SD_CURRENT_FILE):
-      waiter['file'] = line.strip()
-      printing = re.search(r'(\d+)/(\d+)', waiter['status']) if SD_PRINTING in waiter['status'] else None
-      parts = waiter['file'][len(SD_CURRENT_FILE):].split()
-      if printing and parts and parts[0] != '(no':
-        waiter['opened'] = f'File opened: {parts[0]} Size: {printing.group(2)}'
-        line = waiter['opened'] + '\n'
-    if waiter['status'] and waiter['file'] is not None:
+    if waiter is not None and (SD_PRINTING in line or SD_NOT_PRINTING in line):
+      waiter['line'] = line
       waiter['event'].set()
     return line
 

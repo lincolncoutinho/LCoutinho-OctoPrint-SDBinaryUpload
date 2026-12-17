@@ -29,15 +29,6 @@
   <div class="control-group">
     <div class="controls">
       <label class="checkbox">
-        <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.detect_sd_print">
-        {{ _('On connect, show an SD print that is already running (started from the printer or before OctoPrint restarted)') }}
-      </label>
-      <span class="help-block">{{ _('Asks the printer with M27 / M27 C. OctoPrint then shows "Printing from SD" with the progress. Nothing is sent that changes the print.') }}</span>
-    </div>
-  </div>
-  <div class="control-group">
-    <div class="controls">
-      <label class="checkbox">
         <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.create_folders">
         {{ _('Create the SD folder with M470 (firmware with MEDIA_FOLDER_COMMANDS)') }}
       </label>
