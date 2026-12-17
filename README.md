@@ -22,6 +22,25 @@ Not allowed while printing. A running transfer can be cancelled: the partial
 file is removed. Measured on an MKS Robin Nano V2 at 250000 baud, with
 `MAX_CMD_SIZE 512` and heatshrink compression: about 15 KB/s of G-code.
 
+### Auto send from the slicer
+
+With **Send uploads into this OctoPrint folder to the SD card automatically**
+on (folder `SD` by default), a file uploaded into that folder is sent to the
+SD card as soon as it arrives, with the folder removed from the path. In
+OrcaSlicer or PrusaSlicer, type the folder in the upload dialog's file name:
+
+| Upload name | Result |
+| :-- | :-- |
+| `part.gcode` | Stays in OctoPrint only |
+| `SD/part.gcode` | Also sent to `/part.gcode` on the SD card |
+| `SD/brackets/part.gcode` | Also sent to `/brackets/part.gcode` (folder created with `M470`) |
+
+The folder name is matched without regard to case. Only new uploads are sent;
+files already in the folder are not. An auto send is refused, with a
+notification, while printing, during another transfer, or when the file was
+uploaded with "Upload and Print". The file stays in OctoPrint, so it can be
+sent later from the dialog.
+
 OctoPrint 2.0's own "Upload to SD" no longer goes through the
 `octoprint.printer.sdcardupload` hook, so the plugin has its own dialog instead
 of replacing that button.
@@ -90,6 +109,7 @@ before installing this one: `/opt/octopi/oprint/bin/pip uninstall -y OctoPrint-B
 | :-- | :-- | :-- |
 | Update channel | Stable | Development also gets the pre-releases built from `develop` |
 | Default SD folder | `/` | Suggested in the dialog |
+| Auto send uploads into this folder | off, `SD` | See [Auto send from the slicer](#auto-send-from-the-slicer) |
 | Create the SD folder with M470 | on | Needs `MEDIA_FOLDER_COMMANDS` |
 | Compress the transfer | on | heatshrink, when the firmware reports it |
 | Plain ASCII names | on | `ç` → `c`, `ã` → `a`, other symbols → `_`. Marlin writes non-ASCII names byte by byte, and OctoPrint can't select or delete them |

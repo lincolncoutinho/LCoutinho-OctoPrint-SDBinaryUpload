@@ -19,6 +19,16 @@
   <div class="control-group">
     <div class="controls">
       <label class="checkbox">
+        <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.auto_send">
+        {{ _('Send uploads into this OctoPrint folder to the SD card automatically:') }}
+      </label>
+      <input type="text" class="input-medium" data-bind="value: settings.plugins.sdbinaryupload.auto_folder, enable: settings.plugins.sdbinaryupload.auto_send">
+      <span class="help-block">{{ _('E.g. folder SD: an upload to "SD/parts/a.gcode" goes to "/parts/a.gcode" on the SD card. In the slicer, type the folder in the upload file name. Not while printing or during another transfer.') }}</span>
+    </div>
+  </div>
+  <div class="control-group">
+    <div class="controls">
+      <label class="checkbox">
         <input type="checkbox" data-bind="checked: settings.plugins.sdbinaryupload.create_folders">
         {{ _('Create the SD folder with M470 (firmware with MEDIA_FOLDER_COMMANDS)') }}
       </label>

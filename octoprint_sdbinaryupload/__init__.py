@@ -30,6 +30,7 @@ import threading
 import time
 
 import octoprint.plugin
+from octoprint.events import Events
 
 try:
   import binproto2 as mbp
@@ -60,6 +61,26 @@ class TransferError(Exception):
 
 class TransferCancelled(TransferError):
   pass
+
+
+class StartError(Exception):
+  """A send request that can't start; status is the HTTP status for the API."""
+
+  def __init__(self, text, status):
+    super().__init__(text)
+    self.status = status
+
+
+def auto_send_path(path, auto_folder):
+  """'SD/parts/a.gcode' with auto_folder 'SD' -> 'parts/a.gcode' (case-insensitive
+  folder match). None when the file is not inside the auto-send folder."""
+  folder = (auto_folder or '').replace('\\', '/').strip('/')
+  if not folder:
+    return None
+  prefix = folder.lower() + '/'
+  if not path.lower().startswith(prefix) or len(path) == len(prefix):
+    return None
+  return path[len(prefix):]
 
 
 def sd_folder(path):
@@ -98,7 +119,8 @@ def lfn_length(name):
 class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
                 octoprint.plugin.TemplatePlugin,
                 octoprint.plugin.AssetPlugin,
-                octoprint.plugin.SimpleApiPlugin):
+                octoprint.plugin.SimpleApiPlugin,
+                octoprint.plugin.EventHandlerPlugin):
 
   def __init__(self):
     super().__init__()
@@ -121,6 +143,8 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
       fallback_baudrate=250000,
       reconnect_delay=2,         # Seconds between closing the port and reconnecting OctoPrint
       create_folders=True,       # Create the destination with M470 (MEDIA_FOLDER_COMMANDS)
+      auto_send=False,           # Send uploads into auto_folder to the SD card (see on_event)
+      auto_folder='SD',          # OctoPrint folder for auto send; its subfolders map to SD folders
     )
 
   ## TemplatePlugin
@@ -168,49 +192,82 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
       return flask.jsonify(cancelling=True)
     if command != 'send':
       return flask.abort(400)
-    if not HAS_BINPROTO2:
-      return flask.make_response("Python package 'marlin-binary-protocol' (binproto2) is not installed", 409)
-    if self._printer.is_printing() or self._printer.is_paused():
-      return flask.make_response('The printer is printing', 409)
-
     path = data.get('path', '')
+    try:
+      target = self._start(path, data.get('folder', self._settings.get(['default_folder'])), data.get('name'))
+    except StartError as e:
+      return flask.make_response(str(e), e.status)
+    return flask.jsonify(started=True, target=target)
+
+  ## EventHandlerPlugin
+
+  def on_event(self, event, payload):
+    """Auto send: a file uploaded into the auto-send folder (e.g. 'SD/parts/a.gcode'
+    from the slicer's upload dialog) goes to the same path on the SD card
+    without that folder ('/parts/a.gcode'). Other uploads are left alone."""
+    if event != Events.UPLOAD or not self._settings.get_boolean(['auto_send']):
+      return
+    payload = payload or {}
+    rel = auto_send_path(payload.get('path') or '', self._settings.get(['auto_folder']))
+    if payload.get('target', 'local') != 'local' or rel is None:
+      return
+    folder, name = posixpath.split(rel)
+    self._logger.info(f'SD Binary Upload: auto send of {payload["path"]}')
+    try:
+      job = ((self._printer.get_current_job() or {}).get('file') or {})
+      if job.get('origin') == 'local' and job.get('path') == payload['path']:
+        raise StartError('it was selected to print ("Upload and Print")', 409)
+      self._start(payload['path'], folder, name)
+    except StartError as e:
+      self._logger.info(f'SD Binary Upload: auto send of {payload["path"]} refused: {e}')
+      self._message(state='notice',
+                    text=f'{payload["path"]} was not sent to the SD card: {e}. Send it later from the SD dialog.')
+
+  ## Helpers
+
+  def _start(self, path, folder, name):
+    """Check a send request and start the transfer thread. Returns the SD
+    target; raises StartError (with an HTTP status) when it can't start."""
+    if not HAS_BINPROTO2:
+      raise StartError("Python package 'marlin-binary-protocol' (binproto2) is not installed", 409)
+    if self._printer.is_printing() or self._printer.is_paused():
+      raise StartError('The printer is printing', 409)
+
     try:
       local = self._file_manager.path_on_disk('local', path)
     except Exception:
-      return flask.make_response(f'File not found: {path}', 404)
+      raise StartError(f'File not found: {path}', 404)
     if not local or not os.path.isfile(local):
-      return flask.make_response(f'File not found: {path}', 404)
+      raise StartError(f'File not found: {path}', 404)
 
     plain = self._settings.get_boolean(['ascii_names'])
     try:
-      folder = sd_folder(data.get('folder', self._settings.get(['default_folder'])))
+      folder = sd_folder(folder)
       if plain:                                         # Each level: ascii_name() turns '/' into '_'
         folder = '/'.join(ascii_name(part) for part in folder.split('/'))
     except TransferError as e:
-      return flask.make_response(str(e), 400)
-    name = (data.get('name') or posixpath.basename(path)).strip()
+      raise StartError(str(e), 400)
+    name = (name or posixpath.basename(path)).strip()
     if plain:
       name = ascii_name(name)
     if not name or '/' in name or '\\' in name:
-      return flask.make_response(f'Invalid file name: {name}', 400)
+      raise StartError(f'Invalid file name: {name}', 400)
 
     max_len = self._settings.get_int(['max_name_length'])
     if max_len and lfn_length(name) > max_len:
-      return flask.make_response(f'The name has {lfn_length(name)} characters. The printer accepts up to {max_len}.', 400)
+      raise StartError(f'The name has {lfn_length(name)} characters. The printer accepts up to {max_len}.', 400)
     target = f'{folder}/{name}'
     if len(target.encode('utf-8')) > MAX_SD_PATH_BYTES:
-      return flask.make_response(f'The SD path is too long ({len(target.encode("utf-8"))} bytes, max {MAX_SD_PATH_BYTES}): {target}', 400)
+      raise StartError(f'The SD path is too long ({len(target.encode("utf-8"))} bytes, max {MAX_SD_PATH_BYTES}): {target}', 400)
 
     with self._lock:
       if self._busy:
-        return flask.make_response('A transfer is already running', 409)
+        raise StartError('A transfer is already running', 409)
       self._busy = True
       self._cancel.clear()
 
     threading.Thread(target=self._transfer, args=(local, folder, name), daemon=True).start()
-    return flask.jsonify(started=True, target=target)
-
-  ## Helpers
+    return target
 
   def _local_files(self):
     """All files in OctoPrint's local storage, as a flat sorted list of paths."""

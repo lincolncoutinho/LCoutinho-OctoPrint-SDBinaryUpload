@@ -88,6 +88,10 @@ $(function () {
 
     self.onDataUpdaterPluginMessage = function (plugin, data) {
       if (plugin !== 'sdbinaryupload') return;
+      if (data.state === 'notice') {   // Auto send refused: leaves the dialog's state alone
+        new PNotify({ title: 'SD Binary Upload', text: data.text, type: 'notice', hide: false });
+        return;
+      }
       self.state(data.state);
       if (data.text) self.status(data.text);
       if (data.percent !== undefined) self.percent(data.percent);
