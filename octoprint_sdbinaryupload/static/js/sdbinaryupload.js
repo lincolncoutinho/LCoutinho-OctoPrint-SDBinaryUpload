@@ -18,6 +18,7 @@ $(function () {
     self.percent = ko.observable(0);
     self.maxName = ko.observable(0);
     self.cancelling = ko.observable(false);
+    self.autoInfo = ko.observable('');   // "Automatic transfer of ..." while (and after) an auto send
 
     // Top bar: "42%" next to the icon while a transfer runs
     self.navText = ko.pureComputed(function () {
@@ -69,6 +70,7 @@ $(function () {
     };
 
     self.send = function () {
+      self.autoInfo('');
       self.busy(true);
       self.state('progress');
       self.percent(0);
@@ -90,6 +92,21 @@ $(function () {
       if (plugin !== 'sdbinaryupload') return;
       if (data.state === 'notice') {   // Auto send refused: leaves the dialog's state alone
         new PNotify({ title: 'SD Binary Upload', text: data.text, type: 'notice', hide: false });
+        return;
+      }
+      if (data.state === 'auto') {     // Auto send started: show it in the dialog
+        self.autoInfo('Automatic transfer of ' + data.path + ' to ' + data.target);
+        self.busy(true);
+        self.state('progress');
+        self.percent(0);
+        self.status('Starting...');
+        var slash = data.target.lastIndexOf('/');
+        self.refresh().done(function () {
+          self.selected(data.path);
+          self.folder(data.target.slice(0, slash) || '/');
+          self.name(data.target.slice(slash + 1));
+        });
+        $('#sdbinaryupload_dialog').modal('show');
         return;
       }
       self.state(data.state);

@@ -35,6 +35,9 @@ OrcaSlicer or PrusaSlicer, type the folder in the upload dialog's file name:
 | `SD/part.gcode` | Also sent to `/part.gcode` on the SD card |
 | `SD/brackets/part.gcode` | Also sent to `/brackets/part.gcode` (folder created with `M470`) |
 
+When an auto send starts, the dialog opens by itself in every open OctoPrint
+page, with "Automatic transfer of …", the progress and the Cancel button.
+
 The folder name is matched without regard to case. Only new uploads are sent;
 files already in the folder are not. An auto send is refused, with a
 notification, while printing, during another transfer, or when the file was

@@ -217,7 +217,8 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
       job = ((self._printer.get_current_job() or {}).get('file') or {})
       if job.get('origin') == 'local' and job.get('path') == payload['path']:
         raise StartError('it was selected to print ("Upload and Print")', 409)
-      self._start(payload['path'], folder, name)
+      self._start(payload['path'], folder, name,      # 'auto' opens the dialog in the browsers
+                  on_start=lambda target: self._message(state='auto', path=payload['path'], target=target))
     except StartError as e:
       self._logger.info(f'SD Binary Upload: auto send of {payload["path"]} refused: {e}')
       self._message(state='notice',
@@ -225,9 +226,10 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
 
   ## Helpers
 
-  def _start(self, path, folder, name):
+  def _start(self, path, folder, name, on_start=None):
     """Check a send request and start the transfer thread. Returns the SD
-    target; raises StartError (with an HTTP status) when it can't start."""
+    target; raises StartError (with an HTTP status) when it can't start.
+    on_start(target) runs just before the thread, so it comes before its messages."""
     if not HAS_BINPROTO2:
       raise StartError("Python package 'marlin-binary-protocol' (binproto2) is not installed", 409)
     if self._printer.is_printing() or self._printer.is_paused():
@@ -266,6 +268,8 @@ class SdBinaryUploadPlugin(octoprint.plugin.SettingsPlugin,
       self._busy = True
       self._cancel.clear()
 
+    if on_start:
+      on_start(target)
     threading.Thread(target=self._transfer, args=(local, folder, name), daemon=True).start()
     return target
 
